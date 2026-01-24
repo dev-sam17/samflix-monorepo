@@ -107,7 +107,7 @@ export function sanitizePath(fullPath: string): string {
   const parts = fullPath.split(/[\\/]/);
 
   // Keep drive letter as-is for Windows paths
-  if (parts.length > 0 && /^[a-zA-Z]:$/.test(parts[0])) {
+  if (parts.length > 0 && parts[0] && /^[a-zA-Z]:$/.test(parts[0])) {
     const driveLetter = parts[0];
     const sanitizedParts = parts.slice(1).map(sanitizePathComponent);
     return driveLetter + pathSeparator + sanitizedParts.join(pathSeparator);

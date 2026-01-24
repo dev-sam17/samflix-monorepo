@@ -9,6 +9,7 @@
     "dev": "turbo run dev",
     "dev:frontend": "turbo run dev --filter=@samflix/frontend",
     "dev:backend": "turbo run dev --filter=@samflix/backend",
+    "start:transcoder": "turbo run start --filter=@samflix/transcoder",
     "start": "turbo run start --filter=@samflix/backend",
     "build": "turbo run build --summarize",
     "build:frontend": "turbo run build --filter=@samflix/frontend --summarize",
@@ -31,7 +32,17 @@
       "zod": "^4.0.14",
       "cross-env": "^7.0.3",
       "ts-node": "^10.9.2"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "@clerk/shared",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "ffmpeg-static",
+      "prisma",
+      "sharp",
+      "unrs-resolver"
+    ]
   },
   "packageManager": "pnpm@10.13.1+sha512.37ebf1a5c7a30d5fabe0c5df44ee8da4c965ca0c5af3dbab28c3a1681b70a256218d05c81c9c0dcf767ef6b8551eb5b960042b9ed4300c59242336377e01cfad",
   "engines": {

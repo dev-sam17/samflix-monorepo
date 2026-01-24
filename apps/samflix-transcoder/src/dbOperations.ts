@@ -1,4 +1,4 @@
-import { prisma } from "@dev-sam17/prisma-client-for-samflix";
+import { prisma } from "@samflix/prisma-client";
 import { TranscodeStatus } from "./lib/types";
 
 class DbOperations {

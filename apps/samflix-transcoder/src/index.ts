@@ -25,7 +25,7 @@ async function main() {
 
     // Count total episodes across all series
     const totalEpisodes = queuedSeries.reduce(
-      (total, series) => total + series.episodes.length,
+      (total: number, series: any) => total + series.episodes.length,
       0
     );
     console.log("Total episodes to transcode: ", totalEpisodes);

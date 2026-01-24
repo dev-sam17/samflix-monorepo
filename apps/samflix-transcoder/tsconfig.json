@@ -1,5 +1,5 @@
 {
-  "extends": "@samflix/tsconfig/node.json",
+  "extends": "@samflix/tsconfig/node",
   "compilerOptions": {
     "outDir": "./build",
     "rootDir": "./src"

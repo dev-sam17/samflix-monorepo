@@ -116,12 +116,13 @@ export async function transcodeResolutions(input: string, outputDir: string) {
 
   logWithTimestamp(
     `🎬 Will transcode to the following resolutions: ${resolutions
-      .map((r) => r.name)
+      .map((r) => r?.name || 'unknown')
       .join(", ")}`,
     chalk.green
   );
 
   for (const resolution of resolutions) {
+    if (!resolution) continue;
     const progress = createProgressBar(`Transcoding ${resolution.name}`, 100);
 
     try {
@@ -146,13 +147,13 @@ export async function transcodeResolutions(input: string, outputDir: string) {
           "-rc",
           "vbr",
           "-cq",
-          resolution.crf.toString(),
+          (resolution?.crf || 26).toString(),
           "-maxrate",
-          resolution.maxrate,
+          resolution?.maxrate || "4000k",
           "-bufsize",
-          resolution.bufsize,
+          resolution?.bufsize || "6000k",
           "-vf",
-          `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
+          `scale=${resolution?.width || 1920}:${resolution?.height || 1080}:force_original_aspect_ratio=decrease,pad=${resolution?.width || 1920}:${resolution?.height || 1080}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
           "-f",
           "hls",
           "-hls_time",
@@ -177,13 +178,13 @@ export async function transcodeResolutions(input: string, outputDir: string) {
         clearInterval(progressInterval);
         progress.complete("GPU transcoding successful");
         logWithTimestamp(
-          `✓ Transcoded ${resolution.name} using GPU`,
+          `✓ Transcoded ${resolution?.name || 'unknown'} using GPU`,
           chalk.green
         );
       } catch (gpuError) {
         progress.update(40, "GPU failed, switching to CPU...");
         logWithTimestamp(
-          `⚠ GPU failed for ${resolution.name}, using CPU`,
+          `⚠ GPU failed for ${resolution?.name || 'unknown'}, using CPU`,
           chalk.yellow
         );
 
@@ -198,13 +199,13 @@ export async function transcodeResolutions(input: string, outputDir: string) {
           "-tune",
           "zerolatency", // Optimize for compression
           "-crf",
-          resolution.crf.toString(),
+          (resolution?.crf || 26).toString(),
           "-maxrate",
-          resolution.maxrate,
+          resolution?.maxrate || "4000k",
           "-bufsize",
-          resolution.bufsize,
+          resolution?.bufsize || "6000k",
           "-vf",
-          `scale=${resolution.width}:${resolution.height}:force_original_aspect_ratio=decrease,pad=${resolution.width}:${resolution.height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
+          `scale=${resolution?.width || 1920}:${resolution?.height || 1080}:force_original_aspect_ratio=decrease,pad=${resolution?.width || 1920}:${resolution?.height || 1080}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
           "-f",
           "hls",
           "-hls_time",
@@ -227,12 +228,12 @@ export async function transcodeResolutions(input: string, outputDir: string) {
         clearInterval(progressInterval);
         progress.complete("CPU transcoding successful");
         logWithTimestamp(
-          `✓ Transcoded ${resolution.name} with CPU`,
+          `✓ Transcoded ${resolution?.name || 'unknown'} with CPU`,
           chalk.green
         );
       }
     } catch (error) {
-      progress.fail(`Failed to transcode ${resolution.name}: ${error}`);
+      progress.fail(`Failed to transcode ${resolution?.name || 'unknown'}: ${error}`);
       throw error;
     }
   }
@@ -690,7 +691,7 @@ export async function copySubtitles(input: string, outputDir: string) {
       // Process the first .srt file found in parent directory as English default subtitle
       if (srtFiles.length > 0) {
         const srtFile = srtFiles[0]; // Take the first .srt file
-        const srtPath = path.join(parentDir, srtFile);
+        const srtPath = path.join(parentDir, srtFile!);
 
         // Always treat the .srt file in parent directory as English, regardless of name
         const language = "eng";
@@ -1042,7 +1043,7 @@ export async function writeMasterPlaylist(outputDir: string) {
 
     // If no default is set, make the first one default
     if (!hasDefault && audioTracks.length > 0) {
-      audioTracks[0].default = true;
+      audioTracks[0]!.default = true;
     }
   }
 
@@ -1099,7 +1100,9 @@ export async function writeMasterPlaylist(outputDir: string) {
       });
     } else {
       // If no English, make the first one default
-      subtitleFiles[0].default = true;
+      if (subtitleFiles.length > 0) {
+        subtitleFiles[0]!.default = true;
+      }
     }
   }
 
@@ -1223,6 +1226,7 @@ function adjustSubtitleTiming(srtContent: string, delayMs: number): string {
 
     // Find the timing line (second line in each block)
     const timingLine = lines[1];
+    if (!timingLine) return block; // Skip if no timing line
     const timingMatch = timingLine.match(
       /(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})/
     );
@@ -1230,8 +1234,8 @@ function adjustSubtitleTiming(srtContent: string, delayMs: number): string {
     if (!timingMatch) return block; // Skip if timing format doesn't match
 
     // Extract start and end times
-    const startTime = timingMatch[1];
-    const endTime = timingMatch[2];
+    const startTime = timingMatch[1]!;
+    const endTime = timingMatch[2]!;
 
     // Add delay to both start and end times
     const adjustedStartTime = addDelay(startTime, delayMs);
@@ -1250,9 +1254,21 @@ function adjustSubtitleTiming(srtContent: string, delayMs: number): string {
 
 function addDelay(timeStr: string, delayMs: number): string {
   // Parse the time string (format: HH:MM:SS,mmm)
-  const [timepart, mspart] = timeStr.split(",");
-  const [hours, minutes, seconds] = timepart.split(":").map(Number);
-  const ms = parseInt(mspart);
+  const parts = timeStr.split(",");
+  if (parts.length !== 2) return timeStr; // Invalid format
+  
+  const [timepart, mspart] = parts;
+  if (!timepart || !mspart) return timeStr; // Invalid parts
+  const timeComponents = timepart.split(":");
+  if (timeComponents.length !== 3) return timeStr; // Invalid format
+  
+  const [hoursStr, minutesStr, secondsStr] = timeComponents;
+  const hours = parseInt(hoursStr!);
+  const minutes = parseInt(minutesStr!);
+  const seconds = parseInt(secondsStr!);
+  const ms = parseInt(mspart!);
+  
+  if (isNaN(hours) || isNaN(minutes) || isNaN(seconds) || isNaN(ms)) return timeStr;
 
   // Convert to total milliseconds
   let totalMs =

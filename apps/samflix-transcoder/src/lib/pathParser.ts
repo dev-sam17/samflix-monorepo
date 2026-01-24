@@ -1,12 +1,12 @@
 const pathMap: Record<string, string> = {
-  "/media/movies/test": "//192.168.29.41/Storage3/Movies/test-movies",
-  "/media/series/test": "//192.168.29.41/Storage3/Web Series/test-series",
-  "/media/movies/anime": "//192.168.29.41/Storage3/Movies/Anime Movies",
-  "/media/movies/bollywood": "//192.168.29.41/Storage3/Movies/Bollywood",
-  "/media/movies/hollywood": "//192.168.29.41/Storage3/Movies/Hollywood",
-  "/media/movies/korean": "//192.168.29.41/Storage3/Movies/Korean Movies",
-  "/media/movies/south": "//192.168.29.41/Storage3/Movies/South Action",
-  "/media/series/hindi": "//192.168.29.41/Storage3/Web Series/Hindi",
+  "/media/movies/test": "/mnt/HOME_NAS/Storage3/Movies/test-movies",
+  "/media/series/test": "/mnt/HOME_NAS/Storage3/Web Series/test-series",
+  "/media/movies/anime": "/mnt/HOME_NAS/Storage3/Movies/Anime Movies",
+  "/media/movies/bollywood": "/mnt/HOME_NAS/Storage3/Movies/Bollywood",
+  "/media/movies/hollywood": "/mnt/HOME_NAS/Storage3/Movies/Hollywood",
+  "/media/movies/korean": "/mnt/HOME_NAS/Storage3/Movies/Korean Movies",
+  "/media/movies/south": "/mnt/HOME_NAS/Storage3/Movies/South Action",
+  "/media/series/hindi": "/mnt/HOME_NAS/Storage3/Web Series/Hindi",
 };
 
 export function parseFilePath(filePath: string): string {
@@ -14,7 +14,10 @@ export function parseFilePath(filePath: string): string {
   for (const basePath in pathMap) {
     if (filePath.startsWith(basePath)) {
       // Replace the base path with the mapped path
-      return filePath.replace(basePath, pathMap[basePath]);
+      const mappedPath = pathMap[basePath];
+      if (mappedPath) {
+        return filePath.replace(basePath, mappedPath);
+      }
     }
   }
   return filePath;
