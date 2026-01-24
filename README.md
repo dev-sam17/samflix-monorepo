@@ -19,7 +19,7 @@ A full-stack media streaming platform built with modern technologies, featuring 
 - **Express.js** - REST API framework
 - **TypeScript** - Type-safe server code
 - **Prisma ORM** - Database management
-- **PostgreSQL** - Primary database
+- **MongoDB** - Primary database
 - **Redis** - Caching layer
 
 ### **Media Processing**
@@ -106,4 +106,4 @@ ISC
 
 ---
 
-**Built with ❤️ by  Saurav Kumar**
+**Built with ❤️ by Saurav Kumar**
