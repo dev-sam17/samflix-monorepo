@@ -12,6 +12,13 @@ export async function getVideoResolution(input: string) {
   try {
     progress.update(20, "Running ffprobe...");
 
+    // Check if file exists
+    try {
+      await fs.access(input);
+    } catch (fileError) {
+      throw new Error(`Input file not accessible: ${input}`);
+    }
+
     // Use ffprobe to get information about the video stream
     const { stdout: videoInfo } = await execa(
       "ffprobe",
@@ -31,6 +38,11 @@ export async function getVideoResolution(input: string) {
 
     progress.update(60, "Parsing video data...");
 
+    // Check if videoInfo is empty or just whitespace
+    if (!videoInfo || videoInfo.trim() === '') {
+      throw new Error("ffprobe returned empty output - no video information available");
+    }
+
     // Parse the JSON output
     const videoData = JSON.parse(videoInfo);
     const videoStream = videoData.streams?.[0];
@@ -42,6 +54,10 @@ export async function getVideoResolution(input: string) {
 
     const width = videoStream.width;
     const height = videoStream.height;
+
+    if (!width || !height) {
+      throw new Error(`Invalid resolution data: width=${width}, height=${height}`);
+    }
 
     progress.complete(`Detected resolution: ${width}x${height}`);
     logWithTimestamp(
@@ -128,54 +144,123 @@ export async function transcodeResolutions(input: string, outputDir: string) {
     try {
       progress.update(10, "Initializing...");
       const outputPath = path.join(outputDir, resolution.name);
+      
+      logWithTimestamp(
+        `📁 Creating output directory: ${outputPath}`,
+        chalk.cyan
+      );
+      
       await fs.ensureDir(outputPath);
+      
+      logWithTimestamp(
+        `✅ Output directory created successfully`,
+        chalk.green
+      );
 
       progress.update(20, "Starting GPU transcoding...");
 
-      // Attempt GPU-accelerated encoding
+      // Check if NVIDIA GPU encoder is available
       try {
-        const gpuArgs = [
-          "-y",
-          "-i",
-          input,
-          "-c:v",
-          "hevc_nvenc",
-          "-preset",
-          "p7", // highest compression
-          "-tune",
-          "hq", // high quality tuning
-          "-rc",
-          "vbr",
-          "-cq",
-          (resolution?.crf || 26).toString(),
-          "-maxrate",
-          resolution?.maxrate || "4000k",
-          "-bufsize",
-          resolution?.bufsize || "6000k",
-          "-vf",
-          `scale=${resolution?.width || 1920}:${resolution?.height || 1080}:force_original_aspect_ratio=decrease,pad=${resolution?.width || 1920}:${resolution?.height || 1080}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
-          "-f",
-          "hls",
-          "-hls_time",
-          "6",
-          "-hls_playlist_type",
-          "vod",
-          "-hls_segment_filename",
-          path.join(outputPath, "segment_%03d.ts"),
-          path.join(outputPath, "stream.m3u8"),
-        ];
+        logWithTimestamp(
+          `🔍 Checking NVIDIA GPU encoder availability...`,
+          chalk.cyan
+        );
+        
+        const { stdout: gpuCheck } = await execa("ffmpeg", [
+          "-hide_banner",
+          "-encoders"
+        ]);
+        
+        if (gpuCheck.includes("hevc_nvenc")) {
+          logWithTimestamp(
+            `✅ NVIDIA HEVC encoder (hevc_nvenc) is available`,
+            chalk.green
+          );
+        } else {
+          logWithTimestamp(
+            `❌ NVIDIA HEVC encoder (hevc_nvenc) NOT found in available encoders`,
+            chalk.red
+          );
+          logWithTimestamp(
+            `📋 Available encoders containing 'nvenc': ${gpuCheck.split('\n').filter(line => line.includes('nvenc')).join(', ')}`,
+            chalk.yellow
+          );
+        }
+      } catch (encoderCheckError) {
+        logWithTimestamp(
+          `❌ Failed to check GPU encoder availability: ${encoderCheckError instanceof Error ? encoderCheckError.message : String(encoderCheckError)}`,
+          chalk.red
+        );
+      }
 
+      // Attempt GPU-accelerated encoding
+      const gpuArgs = [
+        "-y",
+        "-i",
+        input,
+        "-c:v",
+        "hevc_nvenc",
+        "-preset",
+        "p7", // highest compression
+        "-tune",
+        "hq", // high quality tuning
+        "-rc",
+        "vbr",
+        "-cq",
+        (resolution?.crf || 26).toString(),
+        "-maxrate",
+        resolution?.maxrate || "4000k",
+        "-bufsize",
+        resolution?.bufsize || "6000k",
+        "-vf",
+        `scale=${resolution?.width || 1920}:${resolution?.height || 1080}:force_original_aspect_ratio=decrease,pad=${resolution?.width || 1920}:${resolution?.height || 1080}:(ow-iw)/2:(oh-ih)/2,format=yuv420p`,
+        "-f",
+        "hls",
+        "-hls_time",
+        "6",
+        "-hls_playlist_type",
+        "vod",
+        "-hls_segment_filename",
+        path.join(outputPath, "segment_%03d.ts"),
+        path.join(outputPath, "stream.m3u8"),
+      ];
+
+      try {
         progress.update(30, "GPU encoding in progress...");
+        
+        logWithTimestamp(
+          `🚀 Starting GPU encoding with args: ${gpuArgs.slice(0, 5).join(' ')}...`,
+          chalk.yellow
+        );
+        
+        logWithTimestamp(
+          `🔧 Full GPU FFmpeg command: ffmpeg ${gpuArgs.join(' ')}`,
+          chalk.yellow
+        );
+        
         const gpuProcess = execa("ffmpeg", gpuArgs);
 
-        let currentProgress = 30;
-        const progressInterval = setInterval(() => {
-          currentProgress = Math.min(currentProgress + Math.random() * 5, 90);
-          progress.update(currentProgress, "GPU encoding...");
-        }, 2000);
+        logWithTimestamp(
+          `⏳ Waiting for GPU process to complete...`,
+          chalk.cyan
+        );
+
+        // Add real-time output monitoring
+        gpuProcess.stdout?.on('data', (data) => {
+          logWithTimestamp(
+            `📺 FFmpeg stdout: ${data.toString().trim()}`,
+            chalk.gray
+          );
+        });
+
+        gpuProcess.stderr?.on('data', (data) => {
+          logWithTimestamp(
+            `⚠️ FFmpeg stderr: ${data.toString().trim()}`,
+            chalk.yellow
+          );
+        });
 
         await gpuProcess;
-        clearInterval(progressInterval);
         progress.complete("GPU transcoding successful");
         logWithTimestamp(
           `✓ Transcoded ${resolution?.name || 'unknown'} using GPU`,
@@ -186,6 +271,34 @@ export async function transcodeResolutions(input: string, outputDir: string) {
         logWithTimestamp(
           `⚠ GPU failed for ${resolution?.name || 'unknown'}, using CPU`,
           chalk.yellow
+        );
+        
+        // Detailed error logging for GPU failure
+        logWithTimestamp(
+          `🔍 GPU Error Details: ${gpuError instanceof Error ? gpuError.message : String(gpuError)}`,
+          chalk.red
+        );
+        
+        if (gpuError instanceof Error) {
+          logWithTimestamp(
+            `📋 GPU Error Stack: ${gpuError.stack}`,
+            chalk.red
+          );
+        }
+        
+        logWithTimestamp(
+          `💡 GPU Args that failed: ${gpuArgs.join(' ')}`,
+          chalk.yellow
+        );
+        
+        logWithTimestamp(
+          `🎬 Input file: ${input}`,
+          chalk.cyan
+        );
+        
+        logWithTimestamp(
+          `📺 Target resolution: ${resolution?.name || 'unknown'}`,
+          chalk.cyan
         );
 
         const cpuArgs = [
